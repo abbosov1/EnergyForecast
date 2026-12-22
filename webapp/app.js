@@ -10,10 +10,20 @@ html('#work',`<div class="panel stack"><div class="between"><h2>Bir kunlik progn
 <details><summary>Soatlik jadval</summary><div id="rows"></div></details><div class="panel"><h2>28 kunlik test · o‘rtacha mutlaq xato</h2><div id="bench"></div></div>`)
 html('#bench',table(['Hudud','Model MAE','Haftalik MAE','Model MAPE'],rep.zones.map(x=>[x.zone,n(x.mae),n(x.baseline_mae),pct(x.mape,2)])))
 let custom=null,values=[]
+
+$('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><output id="peakHours" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
+function limits(){
+ const c=$('#ceiling'),rows=c.value&&c.checkValidity()?values.filter(r=>r.forecast>c.valueAsNumber):[]
+ $('#peakHours').textContent=!values.length?'':c.validity.badInput||!c.checkValidity()?'Manfiy bo‘lmagan qiymat kiriting.':!c.value?'Chegarani kiriting. Har bir soat prognozi bilan solishtiriladi.':rows.length?`${rows.length} soat · Eng katta ortiqcha talab ${n(Math.max(...rows.map(r=>r.forecast))-c.valueAsNumber)} · ${rows.map(r=>r.time.slice(11)).join(', ')}`:'Prognozda chegara oshmaydi.'
+ $('#peakCSV').disabled=!rows.length
+ $('#peakCSV').onclick=()=>csv('peak.csv',rows.map(r=>({...r,limit:c.valueAsNumber,excess:+(r.forecast-c.valueAsNumber).toFixed(2)})))
+}
+$('#ceiling').oninput=limits
+
 const zone=()=>models[+$('#zone').value]
 function render(){
  const model=zone(),t=custom?.time??$('#date').valueAsNumber
- if(!Number.isFinite(t)||(!custom&&!$('#date').checkValidity())){html('#plot','Sinov oralig‘ida sana tanlang.');values=[];$('#export').disabled=true;return}
+ if(!Number.isFinite(t)||(!custom&&!$('#date').checkValidity())){html('#plot','Sinov oralig‘ida sana tanlang.');values=[];limits();html('#rows','');$('#export').disabled=true;return}
  $('#export').disabled=false
  const idx=336+(t-start)/hour,h=custom?.history||model.history.slice(idx-336,idx)
  const dt=new Date(t),actual=custom?null:model.history.slice(idx,idx+24)
@@ -23,6 +33,7 @@ function render(){
  const mae=actual&&actual.reduce((s,x,i)=>s+Math.abs(x-pred[i]),0)/24
  html('#plot',`<div class="grid3">${stat('Eng yuqori talab',n(peak,0))+stat('Cho‘qqi vaqti',hours[pred.indexOf(peak)])+stat(actual?'Shu kun MAE':'O‘rtacha talab',n(mae??pred.reduce((s,x)=>s+x,0)/24,1))}</div><b>${date(t)} · ${custom?'Yuklangan qator bo‘yicha':'Tarixiy sinov'}</b>`+plot(series,hours.map((h,i)=>i%4?'':h)))
  values=hours.map((s,i)=>({time:date(t)+' '+s,forecast:+pred[i].toFixed(2),previous_week:+last[i].toFixed(2),actual:actual?+actual[i].toFixed(2):''}))
+ limits()
  html('#rows',table(['Soat','Model','O‘tgan hafta','Haqiqiy'],values.map(x=>Object.values(x))))
 }
 $('#zone').onchange=render;$('#date').onchange=render
