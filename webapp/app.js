@@ -1,14 +1,20 @@
-import {$,html,score,plot,table,action,load,readCSV,stat,notice,n,csv,pct} from './tools.js'
-const models=await load('model.json'),rep=await load('report.json')
+import {$,html,plot,table,action,load,readCSV,stat,notice,n,csv} from './tools.js'
+import {nextDay,replay} from './forecast.mjs'
+const models=await load('model.json')
 const hour=36e5,day=hour*24,date=t=>new Date(t).toISOString().slice(0,10),start=Date.parse(models[0].start.slice(0,10)+'T00:00:00Z'),hours=Array.from({length:24},(_,i)=>String(i).padStart(2,'0')+':00')
 html('#work',`<div class="panel stack"><div class="between"><h2>Bir kunlik prognoz</h2><button class="light sm" id="export">24 soat · CSV ↓</button></div>
 <div class="fields"><label>Tetuan · hudud<select id="zone"><option value="0">1-hudud</option><option value="1">2-hudud</option><option value="2">3-hudud</option></select></label><label>Sinov sanasi<input type="date" id="date" min="${date(start)}" max="${date(start+27*day)}" value="${date(start+27*day)}"></label></div>
+<label>Prognoz usuli<select id="forecastMethod"><option value="tree">Daraxtlar</option><option value="blend">Aralash · 50% daraxtlar + 50% o‘tgan hafta</option><option value="weekly">O‘tgan hafta</option></select></label>
 <div id="plot" class="stack"></div></div>
 <div class="panel stack"><div class="between"><h2>O‘z qatoringiz bilan sinang</h2><button class="light sm" id="example">14 kunlik CSV namunasi</button></div>
 <small>Kamida 336 ta ketma-ket soat. Birinchi qator 00:00 da, oxirgisi 23:00 da. Ustunlar <code>time,load</code>. Qiymatlar tanlangan hudud o‘lchoviga mos bo‘lsin. Model qayta o‘qitilmaydi.</small>
 <div class="fields"><label>Soatlik talab<input type="file" id="file" accept=".csv"></label><button class="light" id="clear">Tarixiy sinovga qaytish</button></div></div>
 <details><summary>Soatlik jadval</summary><div id="rows"></div></details><div class="panel"><h2>28 kunlik test · o‘rtacha mutlaq xato</h2><div id="bench"></div></div>`)
-html('#bench',table(['Hudud','Model MAE','Haftalik MAE','Model MAPE'],rep.zones.map(x=>[x.zone,n(x.mae),n(x.baseline_mae),pct(x.mape,2)])))
+const methods={tree:'Daraxtlar',weekly:'O‘tgan hafta',blend:'Aralash'}
+html('#bench',table(['Hudud','Daraxtlar','Haftalik','Aralash 50/50'],models.map((model,i)=>{
+ const {tree, weekly, blend}=replay(model)
+ return [i+1,n(tree),n(weekly),n(blend)]
+}))+'<small>Har kuni oldingi 336 soat bilan qayta hisoblandi. Aralash usul shu tarixda solishtirildi. Yangi davrda alohida sinash kerak.</small>')
 let custom=null,values=[]
 
 $('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><output id="peakHours" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
@@ -26,21 +32,23 @@ function render(){
  if(!Number.isFinite(t)||(!custom&&!$('#date').checkValidity())){html('#plot','Sinov oralig‘ida sana tanlang.');values=[];limits();html('#rows','');$('#export').disabled=true;return}
  $('#export').disabled=false
  const idx=336+(t-start)/hour,h=custom?.history||model.history.slice(idx-336,idx)
- const dt=new Date(t),actual=custom?null:model.history.slice(idx,idx+24)
- const pred=hours.map((_,i)=>score(model,[i,(dt.getUTCDay()+6)%7,dt.getUTCMonth()+1,h[312+i],h[168+i],h[i],h.slice(145+i,313+i).reduce((s,x)=>s+x,0)/168]))
- const last=h.slice(168,192),peak=Math.max(...pred),series=[['Model',pred,'#1559ad'],['Bir hafta oldin',last,'#8595a6']]
+ const actual=custom?null:model.history.slice(idx,idx+24)
+ const method=$('#forecastMethod').value, forecasts=nextDay(model,t,h),pred=forecasts[method]
+ const last=forecasts.weekly,peak=Math.max(...pred),series=[[methods[method],pred,'#1559ad']]
+ if(method!=='weekly')series.push(['Bir hafta oldin',last,'#8595a6'])
  if(actual)series.push(['Haqiqiy talab',actual,'#cb5718'])
  const mae=actual&&actual.reduce((s,x,i)=>s+Math.abs(x-pred[i]),0)/24
  html('#plot',`<div class="grid3">${stat('Eng yuqori talab',n(peak,0))+stat('Cho‘qqi vaqti',hours[pred.indexOf(peak)])+stat(actual?'Shu kun MAE':'O‘rtacha talab',n(mae??pred.reduce((s,x)=>s+x,0)/24,1))}</div><b>${date(t)} · ${custom?'Yuklangan qator bo‘yicha':'Tarixiy sinov'}</b>`+plot(series,hours.map((h,i)=>i%4?'':h)))
- values=hours.map((s,i)=>({time:date(t)+' '+s,forecast:+pred[i].toFixed(2),previous_week:+last[i].toFixed(2),actual:actual?+actual[i].toFixed(2):''}))
+ values=hours.map((s,i)=>({time:date(t)+' '+s,method,forecast:+pred[i].toFixed(2),previous_week:+last[i].toFixed(2),actual:actual?+actual[i].toFixed(2):''}))
  limits()
- html('#rows',table(['Soat','Model','O‘tgan hafta','Haqiqiy'],values.map(x=>Object.values(x))))
+ html('#rows',table(['Soat','Usul','Prognoz','O‘tgan hafta','Haqiqiy'],values.map(x=>Object.values(x))))
 }
-$('#zone').onchange=render;$('#date').onchange=render
+$('#forecastMethod').onchange=render;$('#zone').onchange=render;$('#date').onchange=render
 $('#export').onclick=()=>csv('forecast.csv',values)
 $('#example').onclick=()=>csv('history.csv',zone().history.slice(0,336).map((x,i)=>({time:date(start+(i-336)*hour)+' '+hours[i%24],load:x})))
 $('#clear').onclick=()=>{custom=null;$('#file').value='';$('#date').disabled=false;notice('');render()}
 $('#file').onchange=action(async e=>{
+ custom=null;$('#date').disabled=false;render()
  const r=await readCSV(e.target.files[0],50000)
  if(r.length<336)throw Error('Kamida 336 soat kerak')
  let prev

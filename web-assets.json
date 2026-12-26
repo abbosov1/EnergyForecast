@@ -8,6 +8,7 @@
     "assist.js",
     "common.css",
     "finish.css",
+    "forecast.mjs",
     "index.html",
     "model.json",
     "papaparse-license.txt",
