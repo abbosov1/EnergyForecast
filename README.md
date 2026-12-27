@@ -47,3 +47,31 @@ Bu avval ko‘rilgan tarixdagi taqqoslash. Yangi davrda sinov kerak. Asosiy usul
 ```bash
 node --test test_forecast.mjs
 ```
+
+
+## 2026-yil 27-dekabr · CSV xavfsizligi va alohida validatsiya
+
+Yuklangan foydalanuvchi qatori Tetuan hududiga tegishli deb taxmin qilinmaydi. Mahalliy o‘qitish mavjud bo‘lmagani uchun CSV prognozi oxirgi 14 kun ichidagi bir hafta oldingi mos 24 soatni takrorlaydi; hudud va model tanlash vaqtincha o‘chiriladi. Tarixiy Tetuan sinovidagi uch usul o‘zgarmaydi. CSV vaqt maydoni UTC kalendar shaklida, to‘liq va ketma-ket soatlik bo‘lishi kerak; yetishmayotgan, takrorlangan, manfiy va noma’lum qiymatlar rad etiladi. Bu mahalliy o‘qitilgan model yoki O‘zbekiston talabi prognozi emas.
+
+### Chronological CPU diagnostic
+
+The pinned public [UCI Tetouan dataset](https://archive.ics.uci.edu/dataset/849/power+consumption+of+tetouan+city) (CC BY 4.0; SHA-256 checked against `sources.json`) contains 52,416 ten-minute records and 8,736 complete hourly averages. The raw ingest now rejects gaps within hours (formerly silently averaged), duplicates, unordered records, non-finite and negative demand. Date labels retain the source calendar convention; no timezone conversion is inferred. No new demand observations were added.
+
+A fixed HGB model was fitted on 7,056 eligible hours through 2017-11-04; per-zone method selection used Nov 5–Dec 2 (672h). The Dec 3–30 (672h) historical test was evaluated after choosing the method. Every next-day prediction uses only earlier observed demand. Test dates were already seen in previous reports, so this is not independent evidence of future performance.
+
+| Zone | Selected method | Validation MAE (selected) | Historical test MAE (selected) | Weekly test MAE |
+|---|---|---:|---:|---:|
+| 1 | Fixed 50/50 blend | 761.36 | 634.22 | 730.38 |
+| 2 | Fixed 50/50 blend | 927.24 | 622.81 | 781.87 |
+| 3 | HGB tree model | 1269.98 | 461.16 | 555.61 |
+| Mean | | | 572.73 | 689.29 |
+
+The selected policy is an offline diagnostic, not a replacement for browser model weights, a guarantee, or a fresh benchmark. The prior all-tree and equal-blend results on that period (672.99 / 595.22) used a different training cutoff, so comparisons are descriptive only. The model has not seen any new chronological time window; production promotion requires independent later aggregate readings. Toy CSV with values 2–25 was previously forced onto Tetouan's historical absolute-scale model (zone 1 output approximately 20,544–21,114); now the weekly baseline returns 2–25 with no domain assumption. The toy CSV is a regression fixture, not new training data.
+
+Run the reproducible local diagnostic (downloads and verifies pinned dataset only if unavailable; tested with NumPy 2.3.5, pandas 2.2.3, scikit-learn 1.8.0):
+
+```bash
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 python energy.py
+python -m unittest test_energy.py
+node --test test_forecast.mjs
+```
