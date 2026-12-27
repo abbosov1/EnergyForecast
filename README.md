@@ -75,3 +75,7 @@ OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 python energy.py
 python -m unittest test_energy.py
 node --test test_forecast.mjs
 ```
+
+### Prognoz noaniqligini alohida tekshirish
+
+[Kunlik kalibrlash hisoboti](INTERVAL_DIAGNOSTIC.md) model tanlash, interval kalibrlash va tarixiy testni ajratadi. Tanlangan usullar eski testda haftalik sodda usuldan yomonroq MAE berdi (725,62 va 689,29). Har ikkala interval 84 hudud-kundan 83 tasini to‘liq qamradi, lekin intervallar juda keng va kelgusi talabni kafolatlamaydi. Shu sababli saqlangan model, brauzer prognozi va quvvat chegarasi hisobi o‘zgarmadi; yangi real davrda mustaqil tekshirish kerak.
