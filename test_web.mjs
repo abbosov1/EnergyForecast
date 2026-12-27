@@ -1,10 +1,23 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
+import {readFileSync} from 'node:fs'
+import {nextDay} from './webapp/forecast.mjs'
+const model=JSON.parse(readFileSync(new URL('./webapp/model.json',import.meta.url)))
 
 const port=18919
 const server=spawn('python3',['-m','http.server',String(port),'--bind','127.0.0.1','--directory','webapp'],{stdio:'ignore'})
 let browser
+async function downloadRows(page,button){
+ const downloaded=page.waitForEvent('download')
+ await page.locator(button).click()
+ const stream=await (await downloaded).createReadStream()
+ let data=''
+ for await(const chunk of stream)data+=chunk.toString('utf8')
+ const [header,...lines]=data.trim().split(/\r?\n/)
+ const keys=header.replace(/^\ufeff/,'').split(',')
+ return lines.map(line=>Object.fromEntries(line.split(',').map((v,i)=>[keys[i],v])))
+}
 try{
  let ready=false
  for(let i=0;i<50;i++){
@@ -42,7 +55,48 @@ try{
  await page.waitForFunction(()=>document.querySelector('#notice').className==='error')
  assert.equal(await page.locator('#forecastMethod').isDisabled(),false)
  assert.equal(await page.locator('#zone').isDisabled(),false)
- console.log('Browser: historical blend, weekly CSV upload/download, invalid gap and reset passed')
+ // Previously rounding to cents before the strict > comparison lost the
+ // first legitimate exceedance, and exported rounded rather than original values.
+ const exact=[100.004,100.001,100.0009,100.0099,...Array(20).fill(99)]
+ const fine=rows.map((row,i)=>row.split(',')[0]+','+exact[i%24])
+ await page.locator('#file').setInputFiles({name:'fractional.csv',mimeType:'text/csv',buffer:Buffer.from('time,load\n'+fine.join('\n'))})
+ await page.waitForFunction(()=>document.querySelector('#forecastMethod').disabled)
+ await page.locator('#ceiling').fill('100.001')
+ assert.match(await page.locator('#peakHours').innerText(),/^2 soat/)
+ const exported=await downloadRows(page,'#export')
+ assert.deepEqual(exported.map(r=>Number(r.forecast)),exact)
+ assert.deepEqual(exported.map(r=>Number(r.previous_week)),exact)
+ assert.ok(exported.every(r=>r.source==='uploaded_csv'&&r.method==='weekly'&&r.actual===''))
+ const peaks=await downloadRows(page,'#peakCSV')
+ assert.deepEqual(peaks.map(r=>r.time),['2026-01-16 00:00','2026-01-16 03:00'])
+ assert.deepEqual(peaks.map(r=>Number(r.forecast)),[exact[0],exact[3]])
+ assert.ok(peaks.every(r=>Number(r.limit)===100.001&&Number(r.excess)===Number(r.forecast)-Number(r.limit)&&r.source==='uploaded_csv'))
+ await page.locator('#ceiling').fill('100.0099')
+ assert.equal(await page.locator('#peakCSV').isDisabled(),true) // equality is not an exceedance
+ await page.locator('#ceiling').fill('100.00')
+ assert.match(await page.locator('#peakHours').innerText(),/^4 soat/)
+ await page.locator('#ceiling').fill('99')
+ assert.match(await page.locator('#peakHours').innerText(),/^4 soat/)
+ await page.locator('#ceiling').fill('0')
+ assert.match(await page.locator('#peakHours').innerText(),/^24 soat/)
+ await page.locator('#ceiling').fill('-1')
+ assert.equal(await page.locator('#peakCSV').isDisabled(),true)
+ await page.locator('#clear').click()
+ // Actual pinned Tetouan output, not a synthetic model. Provenance and all
+ // unrounded prediction/actual/baseline values follow the selected history.
+ await page.selectOption('#zone','1')
+ const t=Date.parse((await page.locator('#date').inputValue())+'T00:00:00Z')
+ const m=model[1],idx=336+(t-Date.parse(m.start.slice(0,10)+'T00:00:00Z'))/3600000
+ const expected=nextDay(m,t,m.history.slice(idx-336,idx))
+ for(const method of ['tree','weekly','blend']){
+  await page.selectOption('#forecastMethod',method)
+  const historical=await downloadRows(page,'#export')
+  assert.ok(historical.every(r=>r.method===method&&r.source==='tetouan_history_zone_2'))
+  assert.deepEqual(historical.map(r=>Number(r.forecast)),expected[method])
+  assert.deepEqual(historical.map(r=>Number(r.previous_week)),expected.weekly)
+  assert.deepEqual(historical.map(r=>Number(r.actual)),m.history.slice(idx,idx+24))
+ }
+ console.log('Browser: exact threshold and CSV precision/provenance, historical pinned model replay, weekly CSV upload/download, invalid gap and reset passed')
 }finally{
  await browser?.close()
  server.kill()

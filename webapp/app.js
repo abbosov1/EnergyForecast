@@ -17,12 +17,12 @@ html('#bench',table(['Hudud','Daraxtlar','Haftalik','Aralash 50/50'],models.map(
 }))+'<small>Har kuni oldingi 336 soat bilan qayta hisoblandi. Aralash usul shu tarixda solishtirildi. Yangi davrda alohida sinash kerak.</small>')
 let custom=null,values=[],uploadVersion=0,savedMethod='tree'
 
-$('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><output id="peakHours" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
+$('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><small>Jadval va grafikda sonlar yaxlitlanadi; chegara hisobi va CSV to‘liq hisob qiymatlaridan foydalanadi.</small><output id="peakHours" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
 function limits(){
  const c=$('#ceiling'),rows=c.value&&c.checkValidity()?values.filter(r=>r.forecast>c.valueAsNumber):[]
- $('#peakHours').textContent=!values.length?'':c.validity.badInput||!c.checkValidity()?'Manfiy bo‘lmagan qiymat kiriting.':!c.value?'Chegarani kiriting. Har bir soat prognozi bilan solishtiriladi.':rows.length?`${rows.length} soat · Eng katta ortiqcha talab ${n(Math.max(...rows.map(r=>r.forecast))-c.valueAsNumber)} · ${rows.map(r=>r.time.slice(11)).join(', ')}`:'Prognozda chegara oshmaydi.'
+ $('#peakHours').textContent=!values.length?'':c.validity.badInput||!c.checkValidity()?'Manfiy bo‘lmagan qiymat kiriting.':!c.value?'Chegarani kiriting. Har bir soat prognozi bilan solishtiriladi.':rows.length?`${rows.length} soat · Eng katta ortiqcha talab ≈ ${Number((Math.max(...rows.map(r=>r.forecast))-c.valueAsNumber).toPrecision(8))} · ${rows.map(r=>r.time.slice(11)).join(', ')}`:'Prognozda chegara oshmaydi.'
  $('#peakCSV').disabled=!rows.length
- $('#peakCSV').onclick=()=>csv('peak.csv',rows.map(r=>({...r,limit:c.valueAsNumber,excess:+(r.forecast-c.valueAsNumber).toFixed(2)})))
+ $('#peakCSV').onclick=()=>csv('peak.csv',rows.map(r=>({...r,limit:c.valueAsNumber,excess:r.forecast-c.valueAsNumber})))
 }
 $('#ceiling').oninput=limits
 
@@ -39,9 +39,11 @@ function render(){
  if(actual)series.push(['Haqiqiy talab',actual,'#cb5718'])
  const mae=actual&&actual.reduce((s,x,i)=>s+Math.abs(x-pred[i]),0)/24
  html('#plot',`<div class="grid3">${stat('Eng yuqori talab',n(peak,0))+stat('Cho‘qqi vaqti',hours[pred.indexOf(peak)])+stat(actual?'Shu kun MAE':'O‘rtacha talab',n(mae??pred.reduce((s,x)=>s+x/24,0),1))}</div><b>${date(t)} · ${custom?'Yuklangan qator · haftalik sodda prognoz (mahalliy model emas)':'Tarixiy sinov'}</b>`+plot(series,hours.map((h,i)=>i%4?'':h)))
- values=hours.map((s,i)=>({time:date(t)+' '+s,method,forecast:+pred[i].toFixed(2),previous_week:+last[i].toFixed(2),actual:actual?+actual[i].toFixed(2):''}))
+ // Keep original numeric precision for decisions and machine-readable downloads.
+ const source=custom?'uploaded_csv':`tetouan_history_zone_${Number($('#zone').value)+1}`
+ values=hours.map((s,i)=>({time:date(t)+' '+s,method,forecast:pred[i],previous_week:last[i],actual:actual?actual[i]:'',source}))
  limits()
- html('#rows',table(['Soat','Usul','Prognoz','O‘tgan hafta','Haqiqiy'],values.map(x=>Object.values(x))))
+ html('#rows',table(['Soat','Usul','Prognoz','O‘tgan hafta','Haqiqiy','Manba'],values.map(x=>[x.time,x.method,+x.forecast.toFixed(2),+x.previous_week.toFixed(2),x.actual===''?'':+x.actual.toFixed(2),x.source])))
 }
 $('#forecastMethod').onchange=render;$('#zone').onchange=render;$('#date').onchange=render
 $('#export').onclick=()=>csv('forecast.csv',values)
