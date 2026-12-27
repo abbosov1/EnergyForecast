@@ -1,5 +1,5 @@
 import {$,html,plot,table,action,load,readCSV,stat,notice,n,csv} from './tools.js'
-import {nextDay,replay} from './forecast.mjs'
+import {nextDay,replay,weeklyNextDay,parseHourlyHistory} from './forecast.mjs'
 const models=await load('model.json')
 const hour=36e5,day=hour*24,date=t=>new Date(t).toISOString().slice(0,10),start=Date.parse(models[0].start.slice(0,10)+'T00:00:00Z'),hours=Array.from({length:24},(_,i)=>String(i).padStart(2,'0')+':00')
 html('#work',`<div class="panel stack"><div class="between"><h2>Bir kunlik prognoz</h2><button class="light sm" id="export">24 soat · CSV ↓</button></div>
@@ -7,7 +7,7 @@ html('#work',`<div class="panel stack"><div class="between"><h2>Bir kunlik progn
 <label>Prognoz usuli<select id="forecastMethod"><option value="tree">Daraxtlar</option><option value="blend">Aralash · 50% daraxtlar + 50% o‘tgan hafta</option><option value="weekly">O‘tgan hafta</option></select></label>
 <div id="plot" class="stack"></div></div>
 <div class="panel stack"><div class="between"><h2>O‘z qatoringiz bilan sinang</h2><button class="light sm" id="example">14 kunlik CSV namunasi</button></div>
-<small>Kamida 336 ta ketma-ket soat. Birinchi qator 00:00 da, oxirgisi 23:00 da. Ustunlar <code>time,load</code>. Qiymatlar tanlangan hudud o‘lchoviga mos bo‘lsin. Model qayta o‘qitilmaydi.</small>
+<small>Kamida 336 ta ketma-ket soat. Birinchi qator 00:00 da, oxirgisi 23:00 da. Ustunlar <code>time,load</code>. Sana UTC bo‘yicha. Yuklangan qator uchun tanlangan hudud modeli ishlatilmaydi: shu qatorning bir hafta oldingi qiymatlari olinadi. Mahalliy model qayta o‘qitilmaydi.</small>
 <div class="fields"><label>Soatlik talab<input type="file" id="file" accept=".csv"></label><button class="light" id="clear">Tarixiy sinovga qaytish</button></div></div>
 <details><summary>Soatlik jadval</summary><div id="rows"></div></details><div class="panel"><h2>28 kunlik test · o‘rtacha mutlaq xato</h2><div id="bench"></div></div>`)
 const methods={tree:'Daraxtlar',weekly:'O‘tgan hafta',blend:'Aralash'}
@@ -15,7 +15,7 @@ html('#bench',table(['Hudud','Daraxtlar','Haftalik','Aralash 50/50'],models.map(
  const {tree, weekly, blend}=replay(model)
  return [i+1,n(tree),n(weekly),n(blend)]
 }))+'<small>Har kuni oldingi 336 soat bilan qayta hisoblandi. Aralash usul shu tarixda solishtirildi. Yangi davrda alohida sinash kerak.</small>')
-let custom=null,values=[]
+let custom=null,values=[],uploadVersion=0,savedMethod='tree'
 
 $('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><output id="peakHours" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
 function limits(){
@@ -33,12 +33,12 @@ function render(){
  $('#export').disabled=false
  const idx=336+(t-start)/hour,h=custom?.history||model.history.slice(idx-336,idx)
  const actual=custom?null:model.history.slice(idx,idx+24)
- const method=$('#forecastMethod').value, forecasts=nextDay(model,t,h),pred=forecasts[method]
+ const method=custom?'weekly':$('#forecastMethod').value, forecasts=custom?{weekly:weeklyNextDay(t,h)}:nextDay(model,t,h),pred=forecasts[method]
  const last=forecasts.weekly,peak=Math.max(...pred),series=[[methods[method],pred,'#1559ad']]
  if(method!=='weekly')series.push(['Bir hafta oldin',last,'#8595a6'])
  if(actual)series.push(['Haqiqiy talab',actual,'#cb5718'])
  const mae=actual&&actual.reduce((s,x,i)=>s+Math.abs(x-pred[i]),0)/24
- html('#plot',`<div class="grid3">${stat('Eng yuqori talab',n(peak,0))+stat('Cho‘qqi vaqti',hours[pred.indexOf(peak)])+stat(actual?'Shu kun MAE':'O‘rtacha talab',n(mae??pred.reduce((s,x)=>s+x,0)/24,1))}</div><b>${date(t)} · ${custom?'Yuklangan qator bo‘yicha':'Tarixiy sinov'}</b>`+plot(series,hours.map((h,i)=>i%4?'':h)))
+ html('#plot',`<div class="grid3">${stat('Eng yuqori talab',n(peak,0))+stat('Cho‘qqi vaqti',hours[pred.indexOf(peak)])+stat(actual?'Shu kun MAE':'O‘rtacha talab',n(mae??pred.reduce((s,x)=>s+x/24,0),1))}</div><b>${date(t)} · ${custom?'Yuklangan qator · haftalik sodda prognoz (mahalliy model emas)':'Tarixiy sinov'}</b>`+plot(series,hours.map((h,i)=>i%4?'':h)))
  values=hours.map((s,i)=>({time:date(t)+' '+s,method,forecast:+pred[i].toFixed(2),previous_week:+last[i].toFixed(2),actual:actual?+actual[i].toFixed(2):''}))
  limits()
  html('#rows',table(['Soat','Usul','Prognoz','O‘tgan hafta','Haqiqiy'],values.map(x=>Object.values(x))))
@@ -46,17 +46,26 @@ function render(){
 $('#forecastMethod').onchange=render;$('#zone').onchange=render;$('#date').onchange=render
 $('#export').onclick=()=>csv('forecast.csv',values)
 $('#example').onclick=()=>csv('history.csv',zone().history.slice(0,336).map((x,i)=>({time:date(start+(i-336)*hour)+' '+hours[i%24],load:x})))
-$('#clear').onclick=()=>{custom=null;$('#file').value='';$('#date').disabled=false;notice('');render()}
+function resetCustom(){
+ if(custom)$('#forecastMethod').value=savedMethod
+ custom=null
+ $('#date').disabled=false;$('#zone').disabled=false;$('#forecastMethod').disabled=false
+}
+$('#clear').onclick=()=>{++uploadVersion;resetCustom();$('#file').value='';notice('');render()}
 $('#file').onchange=action(async e=>{
- custom=null;$('#date').disabled=false;render()
- const r=await readCSV(e.target.files[0],50000)
- if(r.length<336)throw Error('Kamida 336 soat kerak')
- let prev
- const history=r.map(({time,load},i)=>{
-  const t=Date.parse((time||'').replace(' ','T')+'Z')
-  if(!/^\d{4}-\d\d-\d\d[ T]\d\d:00(:00)?$/.test(time)||!Number.isFinite(t)||date(t)!==time.slice(0,10)||(!i?t%day!==0:t-prev!==hour)||!load?.trim()||!Number.isFinite(+load)||+load<0)throw Error((i+1)+'-qator · sana, ketma-ketlik yoki qiymatni tekshiring')
-  prev=t;return +load})
- if((prev+hour)%day!==0)throw Error('Oxirgi soat 23:00 bo‘lishi kerak')
- custom={time:prev+hour,history:history.slice(-336)};$('#date').disabled=true;render();notice('Oxirgi 336 soat asosida yangi hisob tayyor.')
+ const version=++uploadVersion
+ resetCustom();render()
+ try {
+   const r=await readCSV(e.target.files[0],50000)
+   if(version!==uploadVersion)return
+   const parsed=parseHourlyHistory(r)
+   savedMethod=$('#forecastMethod').value
+   custom=parsed
+   $('#date').disabled=true;$('#zone').disabled=true;$('#forecastMethod').value='weekly';$('#forecastMethod').disabled=true
+   render();notice('Oxirgi 336 soat asosida haftalik sodda prognoz tayyor. Mahalliy model emas.')
+ } catch(error) {
+   if(version!==uploadVersion)return
+   throw error
+ }
 })
 render()

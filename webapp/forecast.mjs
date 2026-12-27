@@ -2,14 +2,37 @@ import {score} from './tools.js'
 
 const hour = 3600000
 
-// Each forecast is issued at UTC midnight, with only the previous 14 days.
-export function nextDay(model, t, history) {
-  if (history.length !== 336 || !Number.isFinite(t) || t % (24 * hour) ||
-      !history.every(x => Number.isFinite(x) && x >= 0)) {
+const day = 24 * hour
+
+// Uploaded demand histories are not guaranteed to belong to a trained feeder.
+export function weeklyNextDay(t, history) {
+  if (!Array.isArray(history) || history.length !== 336 || !Number.isFinite(t) ||
+      t % day || !history.every(x => Number.isFinite(x) && x >= 0 && x <= Number.MAX_SAFE_INTEGER)) {
     throw Error('336 ta soatlik qiymat va kun boshi kerak.')
   }
+  return history.slice(168, 192)
+}
+
+export function parseHourlyHistory(rows) {
+  if (!Array.isArray(rows) || rows.length < 336) throw Error('Kamida 336 soat kerak')
+  let prev
+  const history=rows.map(({time,load},i)=>{
+    const t=typeof time==='string'?Date.parse(time.replace(' ','T')+'Z'):NaN
+    const value=typeof load==='string'&&load.trim()?Number(load):NaN
+    if(!/^\d{4}-\d\d-\d\d[ T]\d\d:00(:00)?$/.test(time)||
+       !Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==time.slice(0,10)||
+       (!i?t%day!==0:t-prev!==hour)||!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER)
+      throw Error((i+1)+'-qator · sana, ketma-ketlik yoki qiymatni tekshiring')
+    prev=t;return value
+  })
+  if((prev+hour)%day!==0)throw Error('Oxirgi soat 23:00 bo‘lishi kerak')
+  return {time:prev+hour,history:history.slice(-336)}
+}
+
+// Each forecast is issued at UTC midnight, with only the previous 14 days.
+export function nextDay(model, t, history) {
+  const weekly = weeklyNextDay(t, history)
   const date = new Date(t)
-  const weekly = history.slice(168, 192)
   const tree = weekly.map((week, i) => {
     // shift(24).rolling(168) ends at the same hour yesterday, inclusive.
     const mean = history.slice(145+i, 313+i).reduce((sum, x) => sum+x, 0)/168
