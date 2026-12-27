@@ -79,3 +79,9 @@ node --test test_forecast.mjs
 ### Prognoz noaniqligini alohida tekshirish
 
 [Kunlik kalibrlash hisoboti](INTERVAL_DIAGNOSTIC.md) model tanlash, interval kalibrlash va tarixiy testni ajratadi. Tanlangan usullar eski testda haftalik sodda usuldan yomonroq MAE berdi (725,62 va 689,29). Har ikkala interval 84 hudud-kundan 83 tasini to‘liq qamradi, lekin intervallar juda keng va kelgusi talabni kafolatlamaydi. Shu sababli saqlangan model, brauzer prognozi va quvvat chegarasi hisobi o‘zgarmadi; yangi real davrda mustaqil tekshirish kerak.
+
+### 2026-yil 28-dekabr · Chegara va CSV aniqligi
+
+Chegara bilan solishtirish prognozning asl JavaScript son qiymatida (`forecast > limit`) bajariladi, teng qiymat oshish hisoblanmaydi. Jadval va grafik o‘qishni osonlashtirish uchun yaxlitlanadi. `forecast.csv` va `peak.csv` asl hisob qiymatlarini son ko‘rinishida saqlaydi; oxirgi fayldagi `excess` asl prognozdan chegarani ayirish natijasidir (floating-point aniqligi). Ikkala eksportda `source` manbani bildiradi: `uploaded_csv` yoki `tetouan_history_zone_1/2/3`. Mahalliy CSV va Tetuan tarixiy haftalik prognozlari endi ajratiladi.
+
+Sintetik 24 soatlik takrorlanuvchi misolda 100.004 va 100.0099 qiymatlari 100.001 chegarasidan oshadi, teng 100.001 va 100.0009 esa oshmaydi. Avvalgi ikki kasrli yaxlitlash faqat 100.0099 qiymatli soatni ko‘rsatgan va maksimal qiymatga teng chegarada ham noto‘g‘ri ogohlantirgan; tuzatish asl ikkita soatni saqlaydi. Model, tarixiy ma’lumotlar va oldingi prognoz funksiyalari o‘zgarmadi. Bu prognoz xatosi yaxshilanishi emas, hisob va eksport aniqligining regressiya tuzatishidir.
