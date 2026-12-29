@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {nextDay,replay,weeklyNextDay,parseHourlyHistory} from './webapp/forecast.mjs'
+import {nextDay,replay,weeklyNextDay,parseHourlyHistory,observedThresholdComparison} from './webapp/forecast.mjs'
 
 const load=name=>JSON.parse(readFileSync(new URL('./webapp/'+name+'.json',import.meta.url)))
 const models=load('model'), report=load('report')
@@ -49,4 +49,28 @@ test('Unknown uploaded region uses only its own observed weekly history',()=>{
     rows.slice(1)
   ])assert.throws(()=>parseHourlyHistory(bad))
   assert.throws(()=>weeklyNextDay(parsed.time,parsed.history.with(17,-1)))
+})
+
+
+test('Observed comparison on the pinned historical missed event',()=>{
+  const m=models[0],t=Date.UTC(2017,11,28),idx=336+25*24
+  const pred=nextDay(m,t,m.history.slice(idx-336,idx))
+  for(const method of ['tree','weekly','blend']){
+    const rows=pred[method].map((forecast,i)=>({time:'2017-12-28 '+String(i).padStart(2,'0')+':00',forecast,actual:m.history[idx+i]}))
+    assert.deepEqual(observedThresholdComparison(rows,42956.74),{predicted:0,observed:1,confirmed:0,falseAlerts:0,missed:['18:00']})
+    assert.deepEqual(observedThresholdComparison(rows,50000),{predicted:0,observed:0,confirmed:0,falseAlerts:0,missed:[]})
+    assert.deepEqual(observedThresholdComparison(rows,0),{predicted:24,observed:24,confirmed:24,falseAlerts:0,missed:[]})
+  }
+  const first=nextDay(m,Date.UTC(2017,11,3),m.history.slice(0,336)).weekly
+  const rows=first.map((forecast,i)=>({time:'2017-12-03 '+String(i).padStart(2,'0')+':00',forecast,actual:m.history[336+i]}))
+  assert.deepEqual(observedThresholdComparison(rows,30000),{predicted:8,observed:6,confirmed:6,falseAlerts:2,missed:[]})
+})
+test('Strict equality and absent/unusable observations are not fabricated',()=>{
+  const rows=Array.from({length:24},(_,i)=>({time:'2026-01-01 '+String(i).padStart(2,'0')+':00',forecast:2,actual:2}))
+  rows[0].actual=3
+  rows[1].forecast=3
+  rows[2].actual=3;rows[2].forecast=3
+  assert.deepEqual(observedThresholdComparison(rows,2),{predicted:2,observed:2,confirmed:1,falseAlerts:1,missed:['00:00']})
+  for(const bad of [rows.map(r=>({...r,actual:''})),rows.slice(1),rows.with(6,rows[7]),rows.with(2,null),rows.with(2,{...rows[2],forecast:NaN})])assert.equal(observedThresholdComparison(bad,2),null)
+  for(const bad of [NaN,Infinity,-1,'2'])assert.equal(observedThresholdComparison(rows,bad),null)
 })

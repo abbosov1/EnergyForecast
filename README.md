@@ -85,3 +85,8 @@ node --test test_forecast.mjs
 Chegara bilan solishtirish prognozning asl JavaScript son qiymatida (`forecast > limit`) bajariladi, teng qiymat oshish hisoblanmaydi. Jadval va grafik o‘qishni osonlashtirish uchun yaxlitlanadi. `forecast.csv` va `peak.csv` asl hisob qiymatlarini son ko‘rinishida saqlaydi; oxirgi fayldagi `excess` asl prognozdan chegarani ayirish natijasidir (floating-point aniqligi). Ikkala eksportda `source` manbani bildiradi: `uploaded_csv` yoki `tetouan_history_zone_1/2/3`. Mahalliy CSV va Tetuan tarixiy haftalik prognozlari endi ajratiladi.
 
 Sintetik 24 soatlik takrorlanuvchi misolda 100.004 va 100.0099 qiymatlari 100.001 chegarasidan oshadi, teng 100.001 va 100.0009 esa oshmaydi. Avvalgi ikki kasrli yaxlitlash faqat 100.0099 qiymatli soatni ko‘rsatgan va maksimal qiymatga teng chegarada ham noto‘g‘ri ogohlantirgan; tuzatish asl ikkita soatni saqlaydi. Model, tarixiy ma’lumotlar va oldingi prognoz funksiyalari o‘zgarmadi. Bu prognoz xatosi yaxshilanishi emas, hisob va eksport aniqligining regressiya tuzatishidir.
+
+
+### Tarixiy chegara hodisalari
+
+Tarixiy sinovda quvvat chegarasi kiritilsa, alohida qator prognoz va haqiqiy talabning qat’iy `>` bo‘yicha soatlarini, to‘g‘ri ogohlantirish, o‘tkazib yuborilgan va noto‘g‘ri ogohlantirishlarni ko‘rsatadi. Masalan, saqlangan model va 2017-12-28, 1-hudud, 42 956.74 chegarasida uchala usul nol oshishni prognoz qilgan, ammo 18:00 da haqiqiy talab 43 571.10266 bo‘lgan. Bu tarixda aniqlangan bitta o‘tkazib yuborilgan hodisa, yangi davr aniqligi emas. Yuklangan CSV uchun keyingi kunning haqiqiy talabi noma’lum: u yerda tarixiy to‘g‘ri/xato hisoblanmaydi. Prognoz, chegara hisoblari va har ikkala CSV formati/qiymatlari o‘zgarmaydi. Operatsion kafolat emas.

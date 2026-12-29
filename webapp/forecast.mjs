@@ -58,3 +58,25 @@ export function replay(model) {
   }
   return Object.fromEntries(Object.entries(errors).map(([k,v]) => [k, v/hours]))
 }
+
+
+// Historical observed outcomes are separate from prospective point forecasts.
+// Return null for absent/invalid labels, never an invented zero-event result.
+export function observedThresholdComparison(rows, limit) {
+  if (!Array.isArray(rows) || rows.length !== 24 || !Number.isFinite(limit) || limit < 0) return null
+  const day = typeof rows[0]?.time === 'string' ? rows[0].time.slice(0,10) : ''
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || rows.some((r,i)=>
+      r?.time !== day+' '+String(i).padStart(2,'0')+':00' ||
+      !Number.isFinite(r.actual) || !Number.isFinite(r.forecast))) return null
+  let predicted=0, observed=0, confirmed=0, falseAlerts=0
+  const missed=[]
+  for (const r of rows) {
+    const p=r.forecast>limit, a=r.actual>limit
+    if(p)predicted++
+    if(a)observed++
+    if(p&&a)confirmed++
+    if(p&&!a)falseAlerts++
+    if(!p&&a)missed.push(r.time.slice(11))
+  }
+  return {predicted, observed, confirmed, falseAlerts, missed}
+}
