@@ -1,5 +1,5 @@
 import {$,html,plot,table,action,load,readCSV,stat,notice,n,csv} from './tools.js'
-import {nextDay,replay,weeklyNextDay,parseHourlyHistory} from './forecast.mjs'
+import {nextDay,replay,weeklyNextDay,parseHourlyHistory,observedThresholdComparison} from './forecast.mjs'
 const models=await load('model.json')
 const hour=36e5,day=hour*24,date=t=>new Date(t).toISOString().slice(0,10),start=Date.parse(models[0].start.slice(0,10)+'T00:00:00Z'),hours=Array.from({length:24},(_,i)=>String(i).padStart(2,'0')+':00')
 html('#work',`<div class="panel stack"><div class="between"><h2>Bir kunlik prognoz</h2><button class="light sm" id="export">24 soat · CSV ↓</button></div>
@@ -17,10 +17,12 @@ html('#bench',table(['Hudud','Daraxtlar','Haftalik','Aralash 50/50'],models.map(
 }))+'<small>Har kuni oldingi 336 soat bilan qayta hisoblandi. Aralash usul shu tarixda solishtirildi. Yangi davrda alohida sinash kerak.</small>')
 let custom=null,values=[],uploadVersion=0,savedMethod='tree'
 
-$('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><small>Jadval va grafikda sonlar yaxlitlanadi; chegara hisobi va CSV to‘liq hisob qiymatlaridan foydalanadi.</small><output id="peakHours" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
+$('#plot').insertAdjacentHTML('afterend',`<div class="stack"><label>Quvvat chegarasi · talab bilan bir xil birlikda<input id="ceiling" type="number" min="0" step="any" placeholder="Masalan, 30000"></label><small>Jadval va grafikda sonlar yaxlitlanadi; chegara hisobi va CSV to‘liq hisob qiymatlaridan foydalanadi.</small><output id="peakHours" aria-live="polite"></output><output id="peakObserved" aria-live="polite"></output><button class="compact" id="peakCSV" disabled>Chegaradan oshgan soatlar · CSV</button></div>`)
 function limits(){
  const c=$('#ceiling'),rows=c.value&&c.checkValidity()?values.filter(r=>r.forecast>c.valueAsNumber):[]
  $('#peakHours').textContent=!values.length?'':c.validity.badInput||!c.checkValidity()?'Manfiy bo‘lmagan qiymat kiriting.':!c.value?'Chegarani kiriting. Har bir soat prognozi bilan solishtiriladi.':rows.length?`${rows.length} soat · Eng katta ortiqcha talab ≈ ${Number((Math.max(...rows.map(r=>r.forecast))-c.valueAsNumber).toPrecision(8))} · ${rows.map(r=>r.time.slice(11)).join(', ')}`:'Prognozda chegara oshmaydi.'
+ const observed=values.length&&c.value&&c.checkValidity()?observedThresholdComparison(values,c.valueAsNumber):null
+ $('#peakObserved').textContent=!values.length||!c.value||!c.checkValidity()?'':observed?`Tarixiy taqqoslash · Prognoz: ${observed.predicted} soat · Haqiqiy: ${observed.observed} soat · To‘g‘ri: ${observed.confirmed} · O‘tkazib yuborilgan: ${observed.missed.length}${observed.missed.length?' ('+observed.missed.join(', ')+')':''} · Noto‘g‘ri ogohlantirish: ${observed.falseAlerts}`:'Haqiqiy keyingi kun talabi mavjud emas; faqat nuqtaviy prognoz, kafolat emas.'
  $('#peakCSV').disabled=!rows.length
  $('#peakCSV').onclick=()=>csv('peak.csv',rows.map(r=>({...r,limit:c.valueAsNumber,excess:r.forecast-c.valueAsNumber})))
 }
