@@ -82,7 +82,7 @@ test('Uploaded demand accepts decimal/scientific values, never JS literals or un
     assert.throws(()=>parseHourlyHistory(rows.with(168,{...rows[168],load:invalid})),/169-qator/,invalid)
     assert.throws(()=>parseHourlyHistory(rows.with(17,{...rows[17],load:invalid})),/18-qator/,invalid)
   }
-  for(const [token,expected] of [['1e2',100],['12.125',12.125],['.5',.5],['2.',2],['+2',2],['-0',-0],[' 2 ',2],['0e-999',0],['0.000e+12',0],['1e-323',1e-323],['009',9],['1E+2',100]]){
+  for(const [token,expected] of [['1e2',100],['12.125',12.125],['.5',.5],['2.',2],['+2',2],['-0',-0],[' 2 ',2],['0e-999',0],['0e-1000',0],['-0e+2',-0],['0.000e+12',0],['1e-323',1e-323],['009',9],['1E+2',100]]){
     const parsed=parseHourlyHistory(rows.with(168,{...rows[168],load:token}))
     assert.equal(weeklyNextDay(parsed.time,parsed.history)[0],expected,token)
   }
