@@ -74,3 +74,16 @@ test('Strict equality and absent/unusable observations are not fabricated',()=>{
   for(const bad of [rows.map(r=>({...r,actual:''})),rows.slice(1),rows.with(6,rows[7]),rows.with(2,null),rows.with(2,{...rows[2],forecast:NaN})])assert.equal(observedThresholdComparison(bad,2),null)
   for(const bad of [NaN,Infinity,-1,'2'])assert.equal(observedThresholdComparison(rows,bad),null)
 })
+
+test('Uploaded demand accepts decimal/scientific values, never JS literals or underflow',()=>{
+  const start=Date.UTC(2026,0,1)
+  const rows=Array.from({length:336},(_,i)=>({time:new Date(start+i*3600000).toISOString().slice(0,16).replace('T',' '),load:String(100+i%24)}))
+  for(const invalid of ['0xDEAD','0b1010','0o52','0XFF','0B10','0O7','-1e-324','1e-324','0.0001e-324','1e300','NaN','Infinity','2,5','-0.00001','2watts','']){
+    assert.throws(()=>parseHourlyHistory(rows.with(168,{...rows[168],load:invalid})),/169-qator/,invalid)
+    assert.throws(()=>parseHourlyHistory(rows.with(17,{...rows[17],load:invalid})),/18-qator/,invalid)
+  }
+  for(const [token,expected] of [['1e2',100],['12.125',12.125],['.5',.5],['2.',2],['+2',2],['-0',-0],[' 2 ',2],['0e-999',0],['0.000e+12',0],['1e-323',1e-323],['009',9],['1E+2',100]]){
+    const parsed=parseHourlyHistory(rows.with(168,{...rows[168],load:token}))
+    assert.equal(weeklyNextDay(parsed.time,parsed.history)[0],expected,token)
+  }
+})
