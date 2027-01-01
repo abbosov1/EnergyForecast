@@ -90,3 +90,7 @@ Sintetik 24 soatlik takrorlanuvchi misolda 100.004 va 100.0099 qiymatlari 100.00
 ### Tarixiy chegara hodisalari
 
 Tarixiy sinovda quvvat chegarasi kiritilsa, alohida qator prognoz va haqiqiy talabning qat’iy `>` bo‘yicha soatlarini, to‘g‘ri ogohlantirish, o‘tkazib yuborilgan va noto‘g‘ri ogohlantirishlarni ko‘rsatadi. Masalan, saqlangan model va 2017-12-28, 1-hudud, 42 956.74 chegarasida uchala usul nol oshishni prognoz qilgan, ammo 18:00 da haqiqiy talab 43 571.10266 bo‘lgan. Bu tarixda aniqlangan bitta o‘tkazib yuborilgan hodisa, yangi davr aniqligi emas. Yuklangan CSV uchun keyingi kunning haqiqiy talabi noma’lum: u yerda tarixiy to‘g‘ri/xato hisoblanmaydi. Prognoz, chegara hisoblari va har ikkala CSV formati/qiymatlari o‘zgarmaydi. Operatsion kafolat emas.
+
+### CSV talab qiymati formati
+
+`load` ustunida oddiy o‘nlik son (masalan `12.125`) yoki ilmiy yozuv (`1e2`) ishlatiladi. `0xDEAD`, `0b1010` va `0o52` kabi JavaScript son yozuvlari talab deb qabul qilinmaydi; nolga yaxlitlanib ketadigan noldan farqli qiymat ham xato sifatida rad etiladi. Shu tariqa bunday qator noto‘g‘ri yuklama yoki soxta nol prognoziga aylanmaydi. Haqiqiy nol, yaroqli kasr va ilmiy yozuvlar avvalgidek saqlanadi. Bu ma’lumot kiritish tuzatishi; tarixiy model, metrikalar va prognoz formulalari o‘zgarmaydi.
