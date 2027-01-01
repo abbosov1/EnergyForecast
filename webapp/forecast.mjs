@@ -18,10 +18,15 @@ export function parseHourlyHistory(rows) {
   let prev
   const history=rows.map(({time,load},i)=>{
     const t=typeof time==='string'?Date.parse(time.replace(' ','T')+'Z'):NaN
-    const value=typeof load==='string'&&load.trim()?Number(load):NaN
+    // Demand CSV is decimal, not JavaScript literal syntax (0x..., 0b..., 0o...).
+    const token=typeof load==='string'?load.trim():''
+    const decimal=/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token)
+    const value=decimal?Number(token):NaN
+    // A nonzero mantissa rounded down to zero is not an observed zero load.
+    const underflow=value===0&&/[1-9]/.test(token.split(/[eE]/,1)[0])
     if(!/^\d{4}-\d\d-\d\d[ T]\d\d:00(:00)?$/.test(time)||
        !Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==time.slice(0,10)||
-       (!i?t%day!==0:t-prev!==hour)||!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER)
+       (!i?t%day!==0:t-prev!==hour)||!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER||underflow)
       throw Error((i+1)+'-qator · sana, ketma-ketlik yoki qiymatni tekshiring')
     prev=t;return value
   })
