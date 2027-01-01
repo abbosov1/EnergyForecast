@@ -84,6 +84,38 @@ try{
  await page.locator('#ceiling').fill('-1')
  assert.equal(await page.locator('#peakCSV').isDisabled(),true)
  await page.locator('#clear').click()
+ // Source hour 192 (one week before the forecast) must be decimal.
+ // Reject text sentinels and nonzero values that Number() rounds to zero.
+ const tokens=['1e2','12.125','.5','2.','+2','-0',' 2 ','0e-999','0.000e+12','1e-323','009','1E+2',...Array(12).fill('99')]
+ const expectedTokens=[100,12.125,.5,2,2,0,2,0,0,1e-323,9,100,...Array(12).fill(99)]
+ const decimalRows=rows.map((row,i)=>row.split(',')[0]+','+tokens[i%24])
+ const upload=async(name,lines)=>page.locator('#file').setInputFiles({name,mimeType:'text/csv',buffer:Buffer.from('time,load\n'+lines.join('\n'))})
+ await upload('decimal-scientific.csv',decimalRows)
+ await page.waitForFunction(()=>document.querySelector('#forecastMethod').disabled)
+ assert.deepEqual((await downloadRows(page,'#export')).map(r=>Number(r.forecast)),expectedTokens)
+ await page.locator('#ceiling').fill('50')
+ assert.match(await page.locator('#peakHours').innerText(),/^14 soat/)
+ assert.deepEqual((await downloadRows(page,'#peakCSV')).map(r=>Number(r.forecast)),expectedTokens.filter(x=>x>50))
+ for(const [i,invalid] of ['0xDEAD','0b1010','0o52','-1e-324','1e-324'].entries()){
+   const bad=decimalRows.with(192,decimalRows[192].split(',')[0]+','+invalid)
+   await upload('invalid-decimal-'+i+'.csv',bad)
+   await page.waitForFunction(()=>document.querySelector('#notice').className==='error')
+   assert.match(await page.locator('#notice').innerText(),/193-qator/)
+   assert.equal(await page.locator('#forecastMethod').isDisabled(),false)
+   assert.equal(await page.locator('#forecastMethod').inputValue(),'blend')
+   assert.equal(await page.locator('#zone').isDisabled(),false)
+   assert.equal(await page.locator('#date').isDisabled(),false)
+   assert.match(await page.locator('#plot').innerText(),/Tarixiy sinov/)
+   assert.ok((await downloadRows(page,'#export')).every(r=>r.source==='tetouan_history_zone_1'&&r.method==='blend'))
+ }
+ // Recovery must not retain an invalid upload or change valid forecast bytes.
+ await upload('decimal-recovery.csv',decimalRows)
+ await page.waitForFunction(()=>document.querySelector('#forecastMethod').disabled)
+ assert.deepEqual((await downloadRows(page,'#export')).map(r=>Number(r.forecast)),expectedTokens)
+ assert.match(await page.locator('#peakHours').innerText(),/^14 soat/)
+ await page.locator('#clear').click()
+ await page.locator('#ceiling').fill('-1')
+ console.log('Browser: five malformed decimal uploads rejected, 24 valid decimal/scientific hours and 14 threshold rows match; historical recovery preserved')
  // Actual pinned Tetouan output, not a synthetic model. Provenance and all
  // unrounded prediction/actual/baseline values follow the selected history.
  await page.selectOption('#zone','1')
