@@ -6,6 +6,12 @@ Uch hududdagi soatlik talabni taqqoslang yoki o‘z CSV faylingizdan keyingi 24 
 
 Compare hourly demand across three zones or forecast the next 24 hours from a CSV history.
 
+## CSV vaqt belgilari
+
+`time,load` faylida `time` — o‘lchangan soatning UTC bo‘yicha boshlanishi. Masalan, `2026-12-15 00:00` 00:00–01:00 UTC oralig‘ini bildiradi. Kamida 336 ta ketma-ket soat va to‘liq UTC kalendar kunlari (00:00 dan 23:00 gacha) kerak.
+
+Soat **oxiri** yorlig‘i ishlatiladigan manbada (masalan, [EIA-930 vaqt hisoboti](https://www.eia.gov/electricity/930-content/about.html#time-reporting)) manba hujjatidagi vaqt zonasiga ko‘ra belgini UTC ga o‘tkazing, keyin 1 soat ayiring; faqat undan so‘ng to‘liq UTC kunlarini tanlang. Masalan, soat oxiri bo‘yicha `2026-12-15 01:00` UTC belgisi `2026-12-15 00:00` boshlanish belgisiga aylanadi. Ilova qiymatlardan soat boshi yoki oxirini aniqlay olmaydi va belgilarni o‘zi siljitmaydi. Tetuan tarixiy sinovi va namuna manba kalendarini saqlaydi; namuna faqat CSV tuzilmasini ko‘rsatadi, UTC mosligi tasdiqlanmagan.
+
 ## Run the web app
 
 Python 3.11+ and curl are sufficient. Run from the repository root.
